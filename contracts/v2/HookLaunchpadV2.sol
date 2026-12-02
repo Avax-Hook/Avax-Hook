@@ -101,6 +101,9 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
     int24 internal constant TICK_SPACING = 60;
     uint256 internal constant BPS = 10_000;
     address internal constant DEAD = 0x000000000000000000000000000000000000dEaD;
+    /// @notice Account the protocol's curve and creation fees accrue to; `claimProtocol` pays it to whoever is
+    ///         `protocolRecipient` at claim time, so rotating the recipient carries the balance over.
+    address public constant PROTOCOL = address(uint160(uint256(keccak256("avaxhook.launchpad.protocol"))));
     uint16 public constant PROTOCOL_FEE_BPS = 30;
     uint32 public constant MAX_GUARD_BLOCKS = 7_200;
     uint16 public constant MAX_SNIPE_TAX_BPS = 2_500;
@@ -252,7 +255,7 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
         l.caps = caps;
         if (caps & ModuleCaps.ON_TRANSFER != 0) HookTokenV2(token).enableTransferRules();
 
-        claimable[protocolRecipient][address(0)] += creationFee;
+        claimable[PROTOCOL][address(0)] += creationFee;
         emit TokenLaunched(token, msg.sender, a.quote, a.name, a.symbol, a.meta.image, cp.target, a.moduleIds);
 
         if (a.devBuy > 0) _buy(token, l, a.devBuy, a.minTokensOut, msg.sender, "");
@@ -337,7 +340,7 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
 
         l.bonus += uint128(extraFee + ma.donated);
         claimable[l.creator][l.quote] += creatorFee;
-        claimable[protocolRecipient][l.quote] += protocolFee;
+        claimable[PROTOCOL][l.quote] += protocolFee;
 
         if (!deposited) HookTokenV2(token).curvePull(msg.sender, tokenAmount);
         _moveCut(token, mb, true);
@@ -410,7 +413,7 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
         l.reserve += uint128(net);
         l.tokensSold += uint128(out);
         claimable[l.creator][l.quote] += creatorFee;
-        claimable[protocolRecipient][l.quote] += protocolFee;
+        claimable[PROTOCOL][l.quote] += protocolFee;
         _moveCut(l.quote, mb, false);
 
         // Modules after the trade: credits come out of the tokens bought.
@@ -538,7 +541,7 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
         );
         l.positionLiquidity = liquidity;
         (uint256 paid0, uint256 paid1) =
-            abi.decode(poolManager.unlock(abi.encode(uint8(0), key, int256(uint256(liquidity)))), (uint256, uint256));
+            abi.decode(poolManager.unlock(abi.encode(uint8(0), key, int256(uint256(liquidity)), token)), (uint256, uint256));
 
         HookTokenV2(token).openTrading();
         uint256 tokenDust = HookTokenV2(token).balanceOf(address(this));
@@ -550,7 +553,7 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
             uint256 excess = raised - paidQuote;
             uint256 toCreator = excess < bonus ? excess : bonus;
             if (toCreator > 0) claimable[l.creator][l.quote] += toCreator;
-            if (excess > toCreator) claimable[protocolRecipient][l.quote] += excess - toCreator;
+            if (excess > toCreator) claimable[PROTOCOL][l.quote] += excess - toCreator;
         }
 
         emit Graduated(token, key.toId(), sqrtPriceX96, paidQuote, paidTokens, liquidity);
@@ -562,7 +565,7 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
         if (!l.graduated) revert NotGraduated();
         PoolKey memory key = poolKey(token);
         (uint256 fee0, uint256 fee1) =
-            abi.decode(poolManager.unlock(abi.encode(uint8(1), key, int256(0))), (uint256, uint256));
+            abi.decode(poolManager.unlock(abi.encode(uint8(1), key, int256(0), token)), (uint256, uint256));
         bool quoteIs0 = Currency.unwrap(key.currency0) == l.quote;
         (uint256 quoteFees, uint256 tokenFees) = quoteIs0 ? (fee0, fee1) : (fee1, fee0);
         claimable[l.creator][l.quote] += quoteFees;
@@ -571,7 +574,8 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
 
     function unlockCallback(bytes calldata data) external returns (bytes memory) {
         if (msg.sender != address(poolManager)) revert OnlyPoolManager();
-        (uint8 action, PoolKey memory key, int256 liquidityDelta) = abi.decode(data, (uint8, PoolKey, int256));
+        (uint8 action, PoolKey memory key, int256 liquidityDelta, address token) =
+            abi.decode(data, (uint8, PoolKey, int256, address));
         (BalanceDelta delta,) = poolManager.modifyLiquidity(
             key,
             ModifyLiquidityParams({
@@ -592,7 +596,7 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
             _settle(key.currency1, owe1);
             return abi.encode(owe0, owe1);
         }
-        address token = _isLaunchToken(key.currency0) ? Currency.unwrap(key.currency0) : Currency.unwrap(key.currency1);
+        // The caller names the launch token, so either side of the pair may be any asset.
         uint256 fee0 = d0 > 0 ? uint256(uint128(d0)) : 0;
         uint256 fee1 = d1 > 0 ? uint256(uint128(d1)) : 0;
         if (fee0 > 0) poolManager.take(key.currency0, Currency.unwrap(key.currency0) == token ? DEAD : address(this), fee0);
@@ -603,6 +607,7 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
     function _settle(Currency currency, uint256 amount) internal {
         if (amount == 0) return;
         if (currency.isAddressZero()) {
+            poolManager.sync(currency); // native settle expects a native sync
             poolManager.settle{value: amount}();
         } else {
             poolManager.sync(currency);
@@ -611,14 +616,19 @@ contract HookLaunchpadV2 is Ownable2Step, ReentrancyGuard, IUnlockCallback {
         }
     }
 
-    function _isLaunchToken(Currency c) internal view returns (bool) {
-        return _launches[Currency.unwrap(c)].creator != address(0);
-    }
-
     // ---------------------------------------------------------------- claims
 
     function claim(address quote) external {
         claimTo(quote, msg.sender);
+    }
+
+    /// @notice Pays the protocol's accrued `quote` balance to the current `protocolRecipient`. Permissionless.
+    function claimProtocol(address quote) external nonReentrant {
+        uint256 amount = claimable[PROTOCOL][quote];
+        if (amount == 0) revert NothingToClaim();
+        claimable[PROTOCOL][quote] = 0;
+        emit Claimed(PROTOCOL, quote, amount);
+        _pay(quote, protocolRecipient, amount);
     }
 
     function claimTo(address quote, address to) public nonReentrant {

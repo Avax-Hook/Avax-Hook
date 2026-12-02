@@ -8,6 +8,7 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {Currency} from "@uniswap/v4-core/src/types/Currency.sol";
 import {PoolId} from "@uniswap/v4-core/src/types/PoolId.sol";
+import {TransientStateLibrary} from "@uniswap/v4-core/src/libraries/TransientStateLibrary.sol";
 import {ModuleCaps} from "../interfaces/IHookModule.sol";
 import {AvaxHookV2} from "../AvaxHookV2.sol";
 import {IAvaxHookV2View, IQuotePrices} from "./HookModuleBase.sol";
@@ -81,6 +82,9 @@ contract HolderDividendsModule is LedgerModuleBase, ReentrancyGuardTransient {
     uint256 public constant BATCH_GAS = 180_000;
     /// @notice A holder is paid once owed at least this many keeper fees (the fee stays <= 10%).
     uint256 public constant MIN_PAYOUT_FEES = 10;
+    /// @notice The batch gas is shared as if at least this many holders were paid, so a one-holder call can't
+    ///         charge each holder the whole batch overhead.
+    uint256 public constant MIN_FEE_SHARERS = 10;
     /// @notice Gas a holder's wallet gets for receiving AVAX (enough for a Safe; a refusing wallet just waits).
     uint256 public constant SEND_GAS = 30_000;
     /// @dev Gas a capped send must really have (63/64 rule + the value transfer), so a caller can't starve a
@@ -119,6 +123,7 @@ contract HolderDividendsModule is LedgerModuleBase, ReentrancyGuardTransient {
     error NothingOwed();
     error SendFailed();
     error NeedMoreGas();
+    error PoolManagerUnlocked();
 
     constructor(address _hook) LedgerModuleBase(_hook) {
         launchpad = IAvaxHookV2View(_hook).launchpad();
@@ -227,7 +232,7 @@ contract HolderDividendsModule is LedgerModuleBase, ReentrancyGuardTransient {
             emit Distributed(token, msg.sender, 0, 0, 0);
             return (0, 0);
         }
-        uint256 fee = perPay + _gasInQuote(p.quote, BATCH_GAS * gasPrice) / eligible;
+        uint256 fee = perPay + _gasInQuote(p.quote, BATCH_GAS * gasPrice) / Math.max(eligible, MIN_FEE_SHARERS);
         uint256 minPayout = fee == 0 ? 1 : fee * MIN_PAYOUT_FEES;
         uint256 fees;
         for (uint256 i; i < holders.length; ++i) {
@@ -276,6 +281,8 @@ contract HolderDividendsModule is LedgerModuleBase, ReentrancyGuardTransient {
     ///         RECYCLE_AFTER ago, with no successful payout or claim since) among every holder again. Anyone.
     ///         Holders whose payout never failed are skipped.
     function recycle(address token, address[] calldata holders) external nonReentrant {
+        // No recycle inside a PoolManager session: only settled balances share in the fold.
+        if (TransientStateLibrary.isUnlocked(poolManager)) revert PoolManagerUnlocked();
         PoolId id = _poolIdOf(token);
         Pool storage p = _pools[id];
         _reconcile();

@@ -89,8 +89,9 @@ contract LockEarnModule is LedgerModuleBase, ReentrancyGuardTransient {
     uint256 public constant SWEEP_AFTER = 180 days;
     uint256 internal constant DAY = 1 days;
     uint256 internal constant MAG = 2 ** 64;
-    /// @dev Credits wait in `carry` until at least one whole token is locked (no dust-denominator jumps).
-    uint256 internal constant MIN_FOLD_SHARES = 1 ether;
+    /// @dev Credits wait in `carry` until 0.1% of the supply is locked, so a one-token lock can't take a whole
+    ///      carry at once.
+    uint256 internal constant MIN_FOLD_SHARES = 1_000_000 ether;
 
     mapping(PoolId => Pool) internal _pools;
     mapping(address => PoolId) public poolOf;
@@ -348,14 +349,18 @@ contract LockEarnModule is LedgerModuleBase, ReentrancyGuardTransient {
             p.carry = uint128(total);
             return;
         }
-        uint256 next = p.perShare + (total * MAG) / shares;
-        if (next > type(uint160).max) {
-            p.carry = uint128(total); // unreachable in practice; never corrupt the index
+        // Only what the index can represent is folded; the rounding remainder stays in carry for the next fold.
+        uint256 inc = (total * MAG) / shares;
+        uint256 next = p.perShare + inc;
+        if (inc == 0 || next > type(uint160).max) {
+            p.carry = uint128(total); // nothing representable yet, or (unreachable) the index would overflow
             return;
         }
-        p.carry = 0;
+        // rounded up so `distributed` never trails what the index owes lockers in total (≤ 1 unit per fold)
+        uint256 folded = (inc * shares + MAG - 1) / MAG;
+        p.carry = uint128(total - folded);
         p.perShare = next;
-        p.distributed += uint128(total);
+        p.distributed += uint128(folded);
     }
 
     function _lowestBit(uint256 x) internal pure returns (uint256 n) {

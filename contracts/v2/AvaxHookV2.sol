@@ -630,6 +630,7 @@ contract AvaxHookV2 is IHooks, IUnlockCallback {
             if (fromHeld > 0) {
                 held[inC] = h - fromHeld;
                 if (inC.isAddressZero()) {
+                    poolManager.sync(inC); // native settle expects a native sync
                     poolManager.settle{value: fromHeld}();
                 } else {
                     poolManager.sync(inC);

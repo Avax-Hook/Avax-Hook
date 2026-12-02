@@ -102,6 +102,9 @@ contract JackpotModule is LedgerModuleBase {
     uint32 public constant ORPHAN_SECONDS = 30 days;
 
     mapping(PoolId => Pool) internal _pools;
+    /// @dev pool => round => ticket holder => tokens it sent away (sold or moved) during that round. A drawn wallet
+    ///      that sent away more than it still holds at the draw doesn't win: the jackpot rewards holders.
+    mapping(PoolId => mapping(uint256 => mapping(address => uint256))) internal _sent;
     mapping(address => PoolId) public poolOf;
     /// @dev pool => round => log index => entry
     mapping(PoolId => mapping(uint256 => mapping(uint256 => Entry))) internal _log;
@@ -175,7 +178,11 @@ contract JackpotModule is LedgerModuleBase {
     }
 
     /// @dev Records what each wallet received in the current block (never refuses anything).
-    function onTransfer(PoolId id, address, address, address, address to, uint256 amount) external override onlyHook {
+    function onTransfer(PoolId id, address, address, address from, address to, uint256 amount) external override onlyHook {
+        if (from != address(0)) {
+            uint256 round = _pools[id].round;
+            if (_tickets[id][round][from] != 0) _sent[id][round][from] += amount;
+        }
         if (to == address(poolManager) || to == ModuleCaps.BURN) return;
         Received storage r = _received[id][to];
         if (r.blockNo != block.number) {
@@ -268,7 +275,8 @@ contract JackpotModule is LedgerModuleBase {
         p.closedRound = 0;
         p.rounds += 1;
         uint256 pot = p.pot;
-        if (pot > 0 && _holding(id, token, winner) >= (TOTAL_SUPPLY * p.minHoldBps) / BPS) {
+        uint256 held = _holding(id, token, winner);
+        if (pot > 0 && held >= (TOTAL_SUPPLY * p.minHoldBps) / BPS && _sent[id][r][winner] <= held) {
             p.pot = 0;
             p.totalPaid += uint128(pot);
             paid = pot;

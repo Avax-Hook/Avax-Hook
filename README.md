@@ -15,7 +15,7 @@
 ![Solidity](https://img.shields.io/badge/Solidity-0.8.26-1a1a1a?style=flat-square&logo=solidity&logoColor=white)
 ![Foundry](https://img.shields.io/badge/Built_with-Foundry-1a1a1a?style=flat-square)
 ![Uniswap v4](https://img.shields.io/badge/Uniswap-v4_hooks-1a1a1a?style=flat-square&logo=uniswap&logoColor=white)
-![Modules](https://img.shields.io/badge/hook_modules-55-e84142?style=flat-square)
+![Modules](https://img.shields.io/badge/hook_modules-56-e84142?style=flat-square)
 ![Verified](https://img.shields.io/badge/contracts-verified-2ea043?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-1a1a1a?style=flat-square)
 
@@ -27,7 +27,7 @@
 
 Every token launched on Avax Hook starts on a bonding curve and **graduates into a Uniswap v4 pool** whose
 hook enforces that token's own rules. The creator picks the rules at launch from a library of
-**55 composable hook modules** (anti-snipe, auto-burn, holder dividends, market hours, jackpots, arcade games…),
+**56 composable hook modules** (anti-snipe, auto-burn, holder dividends, market hours, jackpots, arcade games…),
 and they keep running on every swap once the token reaches the pool.
 
 All contracts in this repository are **deployed on Avalanche mainnet and verified** on Snowtrace / Routescan.
@@ -140,7 +140,7 @@ creator ────────────────────────
 
 ## Hook modules
 
-IDs 1–55 are shared by v2 and v3; IDs 56–79 are v3-only redeployments that replace older IDs (now deprecated). Addresses below are the v3 deployments.
+IDs 1–55 are shared by v2 and v3; IDs 56–86 are v3-only deployments, most of them redeployments that replace older IDs (now deprecated). Addresses below are the v3 deployments.
 
 <details open>
 <summary><b>Module list</b></summary>
@@ -174,7 +174,8 @@ IDs 1–55 are shared by v2 and v3; IDs 56–79 are v3-only redeployments that r
 | 25 | **Volatility fee** | Chasing a move inside one block costs extra. | fees | [`0x2821…bb6c`](https://snowtrace.io/address/0x2821172fb037627ad6bdea18140c05dad7f6bb6c#code) |
 | 26 | **Whale guard** | No transaction buys more than a set size, early on. | protection | [`0x41d5…d838`](https://snowtrace.io/address/0x41d5be74151b0f093e4b2b45644ad7a07d26d838#code) |
 | 27 | **Auto-LP** | A slice of every trade becomes locked liquidity. | rewards | [`0xcefe…aa99`](https://snowtrace.io/address/0xcefe6440db2f8d459241953d9ffdd0d9c1b8aa99#code) |
-| 64 | **Holder dividends** | A share of every trade is paid to holders, pro-rata to their balance. | rewards | [`0x2167…945e`](https://snowtrace.io/address/0x2167dac4d886d6e98ab592e0e3f1a9e32d43945e#code) |
+| 81 | **Holder dividends** | A share of every trade is paid to holders, pro-rata to their balance. | rewards | [`0x4898…cbc9`](https://snowtrace.io/address/0x489859507881000ebc27ae53381921457b2acbc9#code) |
+| 82 | **Fees to holders** | A share of every trade streams to holders over 24 hours, by balance held over time. | rewards | [`0xff4b…3483`](https://snowtrace.io/address/0xff4b0ba84dce5f39979df9daa8026ad2594f3483#code) |
 | 29 | **Blueprint royalty** | Added automatically when you launch from a marketplace blueprint: pays its author a share of every trade. | fees | [`0xfca9…d96f`](https://snowtrace.io/address/0xfca91a435d7e87f0b78882ccb022fe5b8374d96f#code) |
 | 30 | **Partner fee** | Added automatically to tokens launched through a partner bot: pays the partner a share of every trade. | fees | [`0xfc33…dcf7`](https://snowtrace.io/address/0xfc338a096089786505adb15f68e74bb28a8bdcf7#code) |
 | 68 | **Alliances** | Token diplomacy: allies' holders skip the cap, rivals' holders can't buy. | linked | [`0xb183…aa48`](https://snowtrace.io/address/0xb1831e5485f585863cc7d1082f191a58dd5eaa48#code) |
@@ -191,17 +192,17 @@ IDs 1–55 are shared by v2 and v3; IDs 56–79 are v3-only redeployments that r
 | 74 | **The grudge** | The token remembers dumpers and makes them wait. | protection | [`0x45bd…7a71`](https://snowtrace.io/address/0x45bd5efa9f2be41603333fe19c37f91a63577a71#code) |
 | 75 | **Holder-gated** | Only holders of a chosen token can buy or receive it. | protection | [`0x8efe…23e7`](https://snowtrace.io/address/0x8efea6cdcecba0ccc8617917eedcbdabba4523e7#code) |
 | 76 | **Holder vesting** | Early buys unlock step by step after a cliff. | sell-lock | [`0x4b18…e89b`](https://snowtrace.io/address/0x4b18efcf00ae695f20c35619db38d1c2dfe3e89b#code) |
-| 45 | **Quantum jackpot** | Trades fill a pot. Every round one ticket wins it, weighted by what you bought. | rewards | [`0xc3e4…a0b4`](https://snowtrace.io/address/0xc3e4697d2a1b32245887435314be48d45011a0b4#code) |
-| 46 | **Lock & earn** | Lock tokens in your wallet and earn a share of every trade. | rewards | [`0xc77d…93b6`](https://snowtrace.io/address/0xc77d2b9e8df1634081c7e04f35c7d9c8247f93b6#code) |
+| 83 | **Quantum jackpot** | Trades fill a pot. Every round one ticket wins it, weighted by what you bought. | rewards | [`0xc2e4…25bc`](https://snowtrace.io/address/0xc2e4669d9c46a38c75e53826bc10e895cdd225bc#code) |
+| 84 | **Lock & earn** | Lock tokens in your wallet and earn a share of every trade. | rewards | [`0x254e…3f53`](https://snowtrace.io/address/0x254e1e3bc200558ded73e682a4d2594d05cf3f53#code) |
 | 47 | **P2P-only** | After graduation, a wallet-to-wallet-only period before the pool opens for trading. | schedule | [`0x6eb8…e3cc`](https://snowtrace.io/address/0x6eb836983bc4bd25ffecd6429df3cd16cf25e3cc#code) |
 | 78 | **Plague** | After graduation you can only buy once an infected holder has sent you tokens. | protection | [`0x29d4…f4a1`](https://snowtrace.io/address/0x29d4e7443be191a4f2627f23e92f852fea93f4a1#code) |
-| 49 | **Polarity** | Two coins, one price: BULL and BEAR pots that move with the market. | linked | [`0xf663…111b`](https://snowtrace.io/address/0xf6639817f70f9cb38f16f0f6fe18be5ab08b111b#code) |
+| 85 | **Polarity** | Two coins, one price: BULL and BEAR pots that move with the market. | linked | [`0x90ce…2fb0`](https://snowtrace.io/address/0x90ce127d096164ed56e46834e71008bc0eec2fb0#code) |
 | 50 | **Reactive pair** | Two tokens linked: buying one opens the other's buy cap. | linked | [`0x213f…92ff`](https://snowtrace.io/address/0x213fd18cd7645ba3f5587babab4fdc67717f92ff#code) |
 | 51 | **Red light, green light** | Trading switches on and off at random-looking moments. | schedule | [`0xc428…7833`](https://snowtrace.io/address/0xc42859b324d0c065a2e5155c39260369ac197833#code) |
 | 52 | **Resonance** | Buy on the beat and the cap swings wider for everyone. | buy-cap | [`0xf425…06eb`](https://snowtrace.io/address/0xf425be5396e9590a5bd507ac04b727cc3b8106eb#code) |
 | 53 | **Rising floor** | A share of every trade backs a floor price any holder can redeem at. | rewards | [`0x0a45…9db7`](https://snowtrace.io/address/0x0a450b75880f38396ef9584e66d93ddcdf149db7#code) |
 | 79 | **Rising max per wallet** | Max per wallet rises for everyone on a timer until there is no cap. | protection | [`0x18df…e465`](https://snowtrace.io/address/0x18df110b6584614fa1fcd1634b6d073c2090e465#code) |
-| 55 | **Underwater** | A share of every trade partly refunds holders who are below what they paid. | rewards | [`0x7cdb…2d47`](https://snowtrace.io/address/0x7cdbcee2eb00e2e161013a24fa13ecb99ff62d47#code) |
+| 86 | **Underwater** | A share of every trade partly refunds holders who are below what they paid. | rewards | [`0x977f…c711`](https://snowtrace.io/address/0x977f9142e1e82fbfe545bed35d7f68d4b1ecc711#code) |
 </details>
 
 ## Repository layout

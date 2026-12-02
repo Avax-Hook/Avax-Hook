@@ -312,6 +312,8 @@ contract PolarityModuleV2 is LedgerModuleBase, ReentrancyGuardTransient {
     function _rebalance(PoolId pairId) internal {
         Pair storage p = _pairs[pairId];
         if (!p.paired) return;
+        // Disabled by the registry (e.g. a broken feed): the pots freeze, redeem stays the exit.
+        if (AvaxHookV2(payable(hook)).disabled(address(this))) return;
         (bool ok, uint256 price) = _price(p.asset);
         if (!ok) return;
         uint256 last = p.pLast;

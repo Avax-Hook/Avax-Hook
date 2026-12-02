@@ -248,7 +248,6 @@ contract UnderwaterModule is LedgerModuleBase, Ownable2Step {
         Pool storage p = _pools[id];
         uint256 next = uint256(p.lastRound) + p.interval;
         if (p.lastRound != 0 && block.timestamp < next) revert TooSoon(next);
-        p.lastRound = uint48(block.timestamp);
         _reconcile();
         uint256 mcap = _priceMcap(id, p);
         uint256 budget = (uint256(p.pot) * p.roundBps) / BPS;
@@ -281,6 +280,12 @@ contract UnderwaterModule is LedgerModuleBase, Ownable2Step {
             p.pot -= uint128(paid);
             p.totalPaid += uint128(paid);
         }
+        // Only a round that paid counts; an empty call can simply be retried.
+        if (paid == 0) {
+            emit Distributed(token, msg.sender, 0, 0, mcap);
+            return (0, 0);
+        }
+        p.lastRound = uint48(block.timestamp);
         p.rounds += 1;
         emit Distributed(token, msg.sender, count, paid, mcap);
     }
