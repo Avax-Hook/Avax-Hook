@@ -73,6 +73,8 @@ abstract contract BridgeAttestor is Ownable2Step, Pausable, ReentrancyGuard, EIP
     mapping(bytes32 => bool) internal _processed;
     /// @notice Daily limits per origin token, for incoming transfers, in shares (split-invariant).
     mapping(address => Limit) public limits;
+    /// @dev The same daily limit, counted for outgoing transfers.
+    mapping(address => Limit) internal _outbound;
 
     event ValidatorsSet(address[] validators, uint256 threshold);
     event RemoteSet(address remoteContract);
@@ -123,12 +125,16 @@ abstract contract BridgeAttestor is Ownable2Step, Pausable, ReentrancyGuard, EIP
     }
 
     function setLimit(address originToken, uint128 perDay) external onlyOwner {
-        Limit storage l = limits[originToken];
+        _setRate(limits[originToken], perDay);
+        _setRate(_outbound[originToken], perDay);
+        emit LimitSet(originToken, perDay);
+    }
+
+    function _setRate(Limit storage l, uint128 perDay) private {
         // settle the drain at the old rate first, so a new rate never applies retroactively
         l.used = _outstanding(l).toUint128();
         l.updatedAt = uint64(block.timestamp);
         l.perDay = perDay;
-        emit LimitSet(originToken, perDay);
     }
 
     /// @notice Guardian or owner can stop the bridge at once; only the owner can restart it.
@@ -176,6 +182,13 @@ abstract contract BridgeAttestor is Ownable2Step, Pausable, ReentrancyGuard, EIP
         return l.perDay > out ? l.perDay - out : 0;
     }
 
+    /// @notice What can be sent out right now for `originToken` (same daily limit, counted on this side).
+    function availableOut(address originToken) external view returns (uint256) {
+        Limit storage l = _outbound[originToken];
+        uint256 out = _outstanding(l);
+        return l.perDay > out ? l.perDay - out : 0;
+    }
+
     // ---------------------------------------------------------------- internals
 
     /// @dev Checks route, replay, signatures and the daily limit, then marks the transfer done.
@@ -198,11 +211,10 @@ abstract contract BridgeAttestor is Ownable2Step, Pausable, ReentrancyGuard, EIP
         }
 
         _processed[id] = true;
-        _consume(t.originToken, t.shares);
+        _consume(limits[t.originToken], t.shares);
     }
 
-    function _consume(address originToken, uint256 amount) internal {
-        Limit storage l = limits[originToken];
+    function _consume(Limit storage l, uint256 amount) internal {
         uint256 out = _outstanding(l);
         uint256 avail = l.perDay > out ? l.perDay - out : 0;
         if (amount > avail) revert LimitExceeded(amount, avail);
@@ -220,13 +232,14 @@ abstract contract BridgeAttestor is Ownable2Step, Pausable, ReentrancyGuard, EIP
 
     /// @dev Outgoing checks shared by lock and burn. Both sides are configured with the same per-token
     ///      daily limit, so a transfer the other side could never accept in one day is refused here
-    ///      instead of getting stuck. The recipient can't be either bridge contract.
-    function _checkOutgoing(address originToken, uint256 shares, address recipient) internal view {
+    ///      instead of getting stuck, and outgoing transfers share that limit here before any funds move. The recipient can't be either bridge contract.
+    function _checkOutgoing(address originToken, uint256 shares, address recipient) internal {
         if (shares == 0 || recipient == address(0)) revert ZeroAmount();
         if (remoteContract == address(0)) revert WrongRoute();
         if (recipient == address(this) || recipient == remoteContract) revert BadRecipient();
         uint256 max = limits[originToken].perDay;
         if (shares > max) revert OverTransferLimit(shares, max);
+        _consume(_outbound[originToken], shares);
     }
 
     function _nextNonce() internal returns (uint64) {

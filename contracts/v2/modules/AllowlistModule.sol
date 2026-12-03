@@ -103,6 +103,7 @@ contract AllowlistModule is ReceiverRuleBase {
     ///      malformed or wrong proof is ignored here; the token transfer then decides.
     ///      Claims bypass guard: while the list applies, pool buys must come through the AvaxHook router.
     function onBeforeSwap(SwapContext calldata ctx) external override onlyHook returns (uint24, Credit[] memory) {
+        if (ctx.isBuy) _endAllowance(ctx.poolId);
         address trader = ctx.trader;
         if (ctx.isBuy && _active(ctx.poolId, _rules[ctx.poolId])) RouterOnlyGuard.check(ctx);
         if (ctx.isBuy && trader != address(0) && ctx.extra.length != 0) {

@@ -121,7 +121,8 @@ contract AlliancesModule is ReceiverRuleBase {
     }
 
     /// @dev Claims bypass guard: while the pact has a rival or a cap, pool buys must come through the AvaxHook router.
-    function onBeforeSwap(SwapContext calldata ctx) external view override onlyHook returns (uint24, Credit[] memory) {
+    function onBeforeSwap(SwapContext calldata ctx) external override onlyHook returns (uint24, Credit[] memory) {
+        if (ctx.isBuy) _endAllowance(ctx.poolId);
         if (ctx.isBuy) {
             Pact storage p = _pacts[ctx.poolId];
             if (p.nRivals != 0 || p.capBps != 0) RouterOnlyGuard.check(ctx);

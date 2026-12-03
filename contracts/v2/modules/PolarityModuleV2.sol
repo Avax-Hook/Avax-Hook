@@ -54,7 +54,8 @@ import {LedgerModuleBase} from "./LedgerModuleBase.sol";
 ///   module (rounded down). Tokens in the pool (PoolManager) and the hook count as circulating: they are
 ///   someone's claim to be bought, and excluding them would let a holder park tokens in the PoolManager to
 ///   shrink `circulating` and redeem at an inflated rate (audit H-1). For the same reason redeem refuses to run
-///   while the PoolManager is unlocked. So the per-token floor only changes on fees, shifts and redeems. Pays
+///   while the PoolManager is unlocked. Once the pair is complete, EXIT_BPS × leverage of each redeem stays in the
+///   pot for the holders who remain. So the per-token floor only changes on fees, shifts and redeems. Pays
 ///   native AVAX or the ERC-20 quote directly (the module pulls its claims from the hook as needed). Redeem
 ///   opens when that token's pool opens (checked here with `hook.isOpen`, not left to a token transfer lock);
 ///   the pot fills from the first curve trade.
@@ -106,6 +107,8 @@ contract PolarityModuleV2 is LedgerModuleBase, ReentrancyGuardTransient {
     uint8 public constant MAX_LEV = 50;
     uint16 public constant MAX_FEE_BPS = 300;
     uint256 public constant MAX_SHIFT = 0.5e18; // 50% of the losing pot per rebalance
+    /// @notice Part of a redeem that stays in the pot once paired, per 1x of leverage: 0.5% (2.5% at 5x).
+    uint256 public constant EXIT_BPS = 50;
     uint256 internal constant PRICE_GAS = 100_000;
 
     uint256 public constant MAX_ASSETS = 16;
@@ -243,7 +246,7 @@ contract PolarityModuleV2 is LedgerModuleBase, ReentrancyGuardTransient {
         Pair storage p = _pairs[l.pair];
         _rebalance(l.pair);
         uint256 pot = l.side == BULL ? p.potBull : p.potBear;
-        out = (amount * pot) / _circulating(token);
+        out = _afterExit(p, (amount * pot) / _circulating(token));
         if (out < minOut) revert Slippage(out, minOut);
         if (l.side == BULL) p.potBull = uint128(pot - out);
         else p.potBear = uint128(pot - out);
@@ -280,7 +283,7 @@ contract PolarityModuleV2 is LedgerModuleBase, ReentrancyGuardTransient {
         Leg storage l = _legs[poolOf[token]];
         if (!l.registered) return 0;
         (uint256 b, uint256 s,) = previewPots(token);
-        return (amount * (l.side == BULL ? b : s)) / _circulating(token);
+        return _afterExit(_pairs[l.pair], (amount * (l.side == BULL ? b : s)) / _circulating(token));
     }
 
     /// @notice The price assets pairs may use.
@@ -353,6 +356,11 @@ contract PolarityModuleV2 is LedgerModuleBase, ReentrancyGuardTransient {
         if (!ok || ret.length != 32) return (false, 0);
         price = abi.decode(ret, (uint256));
         if (price == 0 || price > type(uint128).max) return (false, 0);
+    }
+
+    /// @dev A redeem's payout after the part that stays in the pot for the remaining holders.
+    function _afterExit(Pair storage p, uint256 gross) internal view returns (uint256) {
+        return p.paired ? gross - (gross * p.leverageX10 * EXIT_BPS) / (10 * BPS) : gross;
     }
 
     function _circulating(address token) internal view returns (uint256 c) {

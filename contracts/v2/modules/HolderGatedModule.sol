@@ -60,7 +60,8 @@ contract HolderGatedModule is ReceiverRuleBase {
     }
 
     /// @dev Claims bypass guard: while the gate applies, pool buys must come through the AvaxHook router.
-    function onBeforeSwap(SwapContext calldata ctx) external view override onlyHook returns (uint24, Credit[] memory) {
+    function onBeforeSwap(SwapContext calldata ctx) external override onlyHook returns (uint24, Credit[] memory) {
+        if (ctx.isBuy) _endAllowance(ctx.poolId);
         if (ctx.isBuy && _active(ctx.poolId, _rules[ctx.poolId])) RouterOnlyGuard.check(ctx);
         return (0, new Credit[](0));
     }

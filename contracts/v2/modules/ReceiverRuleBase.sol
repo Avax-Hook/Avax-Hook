@@ -27,6 +27,7 @@ import {HookModuleBase, IAvaxHookV2View, IQuotePrices} from "./HookModuleBase.so
 ///     output can't be parked as liquidity and pulled out unchecked in the same transaction. The rule holds in
 ///     either order: an add AFTER a removal wipes the allowance left, and reverts if some of it was already
 ///     used (remove, take the tokens out, re-add funded by a buy would otherwise move a buy past the rule).
+///   - A buy in this pool ends the allowance: withdrawn liquidity is taken out before buying.
 ///   - Accepted limits: the allowance isn't bound to a receiver (an LP can withdraw to any address, like a
 ///     transfer the rule would otherwise refuse); liquidity added in one transaction (e.g. funded from a buy
 ///     in that same unlock) and removed in a LATER one pays out unchecked; token claims paid from the hook's
@@ -119,6 +120,12 @@ abstract contract ReceiverRuleBase is HookModuleBase {
             }
             amount += FullMath.mulDiv(grown, posLiq, FixedPoint128.Q128);
         }
+    }
+
+    /// @dev Call from onBeforeSwap: an LP-withdrawal allowance covers only what is taken out before the next buy.
+    function _endAllowance(PoolId id) internal {
+        bytes32 s = _slot(ALLOWANCE, id);
+        if (_rtload(s) != 0) _rtstore(s, 0);
     }
 
     /// @dev Uses `amount` of this transaction's LP-withdrawal allowance if it covers it.
