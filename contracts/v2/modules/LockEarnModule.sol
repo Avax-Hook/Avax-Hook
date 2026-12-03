@@ -62,7 +62,7 @@ contract LockEarnModule is LedgerModuleBase, ReentrancyGuardTransient {
         uint256 perShare; // magnified (MAG) cumulative earnings per locked token, < 2^160
         // slot 5
         uint128 paid;
-        uint64 maxUnlock; // latest unlock time of any lock (launch time until the first)
+        uint64 maxUnlock; // latest unlock time of a lock made with enough locked to earn (launch time until the first)
         // slot 6
         address creator;
     }
@@ -203,7 +203,7 @@ contract LockEarnModule is LedgerModuleBase, ReentrancyGuardTransient {
         _days[id][day >> 8] |= 1 << (day & 255);
         p.totalShares += uint128(next);
         (l.amount, l.day, l.ps0) = (uint96(next), uint32(day), uint160(p.perShare));
-        if (day * DAY > p.maxUnlock) p.maxUnlock = uint64(day * DAY);
+        if (p.totalShares >= MIN_FOLD_SHARES && day * DAY > p.maxUnlock) p.maxUnlock = uint64(day * DAY);
         emit Locked(token, msg.sender, next, day * DAY);
     }
 
@@ -224,14 +224,14 @@ contract LockEarnModule is LedgerModuleBase, ReentrancyGuardTransient {
         emit Claimed(token, msg.sender, owed);
     }
 
-    /// @notice Pays carry (fees that found no lockers) to the creator once nobody has been locked for
-    ///         SWEEP_AFTER (180 days after the last lock's unlock time). Anyone.
+    /// @notice Pays carry (fees that found no lockers) to the creator once too little has been locked to earn
+    ///         (under MIN_FOLD_SHARES) for SWEEP_AFTER (180 days after the last such lock's unlock time). Anyone.
     function sweepCarry(address token) external nonReentrant returns (uint256 amount) {
         PoolId id = _poolIdOf(token);
         Pool storage p = _pools[id];
         _sync(id, p);
         amount = p.carry;
-        if (amount == 0 || p.totalShares != 0 || block.timestamp < uint256(p.maxUnlock) + SWEEP_AFTER) revert NothingOwed();
+        if (amount == 0 || p.totalShares >= MIN_FOLD_SHARES || block.timestamp < uint256(p.maxUnlock) + SWEEP_AFTER) revert NothingOwed();
         p.carry = 0;
         p.paid += uint128(amount);
         _withdraw(p.quote, amount);

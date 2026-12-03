@@ -182,6 +182,8 @@ contract JackpotModule is LedgerModuleBase {
         if (from != address(0)) {
             uint256 round = _pools[id].round;
             if (_tickets[id][round][from] != 0) _sent[id][round][from] += amount;
+            uint256 closed = _pools[id].closedRound; // waiting for its draw: still counts
+            if (closed != 0 && _tickets[id][closed][from] != 0) _sent[id][closed][from] += amount;
         }
         if (to == address(poolManager) || to == ModuleCaps.BURN) return;
         Received storage r = _received[id][to];

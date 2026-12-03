@@ -129,6 +129,7 @@ contract PoolRouterV1 is IUnlockCallback {
 
         (Currency inC, Currency outC) = c.zeroForOne ? (key.currency0, key.currency1) : (key.currency1, key.currency0);
         if (inC.isAddressZero()) {
+            poolManager.sync(inC);
             poolManager.settle{value: paid}();
         } else {
             poolManager.sync(inC);

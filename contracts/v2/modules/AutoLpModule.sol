@@ -247,6 +247,7 @@ contract AutoLpModule is LedgerModuleBase, IUnlockCallback {
         if (d < 0) {
             uint256 amount = uint256(uint128(-d));
             if (c.isAddressZero()) {
+                poolManager.sync(c);
                 poolManager.settle{value: amount}();
             } else {
                 poolManager.sync(c);

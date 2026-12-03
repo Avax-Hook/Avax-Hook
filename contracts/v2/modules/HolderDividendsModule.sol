@@ -62,6 +62,8 @@ contract HolderDividendsModule is LedgerModuleBase, ReentrancyGuardTransient {
         uint256 carry; // confirmed but not yet in the index (no holders yet)
         uint256 distributed; // folded into the index
         uint256 paid; // paid out (pushed, claimed or recycled back)
+        uint256 recycled; // recycled, joins the index with the first fold of a later block
+        uint256 recycledAt; // block of the last recycle
     }
 
     struct Stats {
@@ -301,15 +303,17 @@ contract HolderDividendsModule is LedgerModuleBase, ReentrancyGuardTransient {
         }
         if (back == 0) return;
         // Recycled money was already counted as distributed; it re-enters the index without counting twice.
+        // Not in this block: it is shared by whoever holds when a later trade folds.
         p.distributed -= back;
-        _fold(p, back);
+        p.recycled += back;
+        p.recycledAt = block.number;
     }
 
     // ---------------------------------------------------------------- views
 
     function stats(address token) external view returns (Stats memory s) {
         Pool storage p = _pools[_poolIdOf(token)];
-        return Stats(p.quote, p.bps, p.totalShares, p.distributed, p.paid, p.carry + p.unverified);
+        return Stats(p.quote, p.bps, p.totalShares, p.distributed, p.paid, p.carry + p.recycled + p.unverified);
     }
 
     /// @notice Dividends `holder` can be paid now (credits of the very last trades join on the next one).
@@ -348,6 +352,10 @@ contract HolderDividendsModule is LedgerModuleBase, ReentrancyGuardTransient {
     /// @dev Confirmed credits enter the index at today's holders; until there are any they wait in `carry`.
     function _fold(Pool storage p, uint256 amount) internal {
         uint256 total = amount + p.carry;
+        if (p.recycled != 0 && block.number > p.recycledAt) {
+            total += p.recycled;
+            p.recycled = 0;
+        }
         if (p.totalShares < MIN_FOLD_SHARES) {
             p.carry = total;
             return;

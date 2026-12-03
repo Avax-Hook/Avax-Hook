@@ -100,6 +100,7 @@ contract AvaxHookRouterV2 is IUnlockCallback {
         Currency inC = c.isBuy ? quoteC : tokenC;
         Currency outC = c.isBuy ? tokenC : quoteC;
         if (inC.isAddressZero()) {
+            poolManager.sync(inC);
             poolManager.settle{value: paid}();
             if (c.amountIn > paid) _sendNative(c.payer, c.amountIn - paid);
         } else {
